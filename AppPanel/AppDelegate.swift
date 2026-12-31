@@ -1,11 +1,40 @@
 import AppKit
+import QuartzCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitor: Any?
     private var mouseUpMonitors: [Any] = []
 
+    // MARK: - Temporary debug: per-frame window state logger
+    private var debugTimer: Timer?
+    private var debugFrameCount = 0
+    private var lastWindowState: [ObjectIdentifier: String] = [:]
+
+    private func debugLogWindowStates() {
+        debugFrameCount += 1
+        if debugFrameCount > 600 {
+            debugTimer?.invalidate()
+            debugTimer = nil
+            return
+        }
+        for window in NSApp.windows {
+            let oid = ObjectIdentifier(window)
+            let state = "frame=\(NSStringFromRect(window.frame)) alpha=\(window.alphaValue) visible=\(window.isVisible) level=\(window.level.rawValue) title='\(window.title)'"
+            if lastWindowState[oid] != state {
+                lastWindowState[oid] = state
+                NSLog("AppPanel: WINSTATE f=\(self.debugFrameCount) \(state)")
+            }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSLog("AppPanel: applicationDidFinishLaunching")
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 240.0, repeats: true) { [weak self] _ in
+            self?.debugLogWindowStates()
+        }
+        timer.tolerance = 0.0005
+        RunLoop.main.add(timer, forMode: .common)
+        debugTimer = timer
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         LaunchScreenTracker.capture()

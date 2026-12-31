@@ -7,16 +7,13 @@ final class WindowHookView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        NSLog("AppPanel: viewDidMoveToWindow called, window=\(String(describing: self.window)), configured=\(String(describing: configuredWindow)), isKey=\(self.window?.isKeyWindow ?? false), alpha=\(self.window?.alphaValue ?? -1)")
+        NSLog("AppPanel: viewDidMoveToWindow called, window=\(String(describing: self.window)), configured=\(String(describing: configuredWindow)), isKey=\(self.window?.isKeyWindow ?? false), alpha=\(self.window?.alphaValue ?? -1), frame=\(NSStringFromRect(self.window?.frame ?? .zero)), visible=\(self.window?.isVisible ?? false)")
         guard let window = self.window, configuredWindow !== window else { return }
         configuredWindow = window
 
-        // Plain-style windows refuse keyboard focus by default (canBecomeKey
-        // returns false), so TextField/buttons can never receive input.
-        // Patch the window's runtime class so it can become key and main.
-        enableKeyboardFocus(for: window)
-
-        // Basic appearance configuration
+        // Basic appearance configuration — must happen BEFORE the window is
+        // ordered front, otherwise it is composited once at its initial
+        // (cascade, top-left) position with full opacity: the launch flash.
         window.isOpaque = false
         window.backgroundColor = .clear
         window.styleMask.insert(.resizable)
@@ -24,6 +21,11 @@ final class WindowHookView: NSView {
         window.isMovableByWindowBackground = true
         window.alphaValue = 0.0
         window.level = .floating
+
+        // Plain-style windows refuse keyboard focus by default (canBecomeKey
+        // returns false), so TextField/buttons can never receive input.
+        // Patch the window's runtime class so it can become key and main.
+        enableKeyboardFocus(for: window)
 
         let center = NotificationCenter.default
 
