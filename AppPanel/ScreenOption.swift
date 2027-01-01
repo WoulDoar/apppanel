@@ -10,17 +10,17 @@ enum ScreenOption: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .current: return "Текущий"
-        case .main: return "Основной"
-        case .active: return "Активный"
+        case .current: return String(localized: "Current")
+        case .main: return String(localized: "Main")
+        case .active: return String(localized: "Active")
         }
     }
 
     var hint: String {
         switch self {
-        case .current: return "Открывать на экране, где вы запустили приложение — например, щёлкнули по его иконке в Dock."
-        case .main: return "Всегда открывать на основном мониторе — том, что с панелью меню."
-        case .active: return "Открывать на мониторе с активным окном — там, где вы сейчас работаете, независимо от места запуска."
+        case .current: return String(localized: "Open on the screen where you launched the app — for example, clicked its icon in the Dock.")
+        case .main: return String(localized: "Always open on the main monitor — the one with the menu bar.")
+        case .active: return String(localized: "Open on the monitor with the active window — where you are working now, regardless of where you launched from.")
         }
     }
 }

@@ -28,8 +28,8 @@ struct DragFolderIndicator: View {
     let location: CGPoint
     /// Tile-size multiplier: 1 = base, 4 = maximum (shared grid scale).
     var scale: CGFloat = 1.0
-    /// Displayed label for the folder; falls back to "Папка".
-    var name: String = "Папка"
+    /// Displayed label for the folder; falls back to "Folder".
+    var name: String = String(localized: "Folder")
 
     var body: some View {
         FolderCell(item: item, isSelected: false, name: name, scale: scale)

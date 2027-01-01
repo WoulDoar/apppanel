@@ -190,7 +190,7 @@ struct FolderPanelView: View {
     private var header: some View {
         ZStack {
             if editingTitle {
-                TextField("Название папки", text: $titleText)
+                TextField("Folder name", text: $titleText)
                     .font(.system(size: 12 * tileScaleWidth, weight: .medium))
                     .foregroundStyle(titleForeground)
                     .multilineTextAlignment(.center)
@@ -226,7 +226,7 @@ struct FolderPanelView: View {
                         Button {
                             onDissolve()
                         } label: {
-                            Label("Расформировать", systemImage: "square.on.square.dashed")
+                            Label("Dissolve", systemImage: "square.on.square.dashed")
                         }
 
                         sortMenu
@@ -249,7 +249,7 @@ struct FolderPanelView: View {
     @ViewBuilder
     private var sortMenu: some View {
         if let onSortOptionChanged {
-            Picker("Сортировка", selection: Binding(
+            Picker("Sort", selection: Binding(
                 get: { sortOption },
                 set: { onSortOptionChanged($0) }
             )) {
@@ -319,7 +319,7 @@ struct FolderPanelView: View {
                     Button {
                         onOpenInFinder(app)
                     } label: {
-                        Label("Показать в Finder", systemImage: "arrow.forward.square")
+                        Label("Show in Finder", systemImage: "arrow.forward.square")
                     }
                 }
             }

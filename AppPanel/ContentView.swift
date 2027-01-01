@@ -166,7 +166,7 @@ struct ContentView: View {
                         item: item,
                         location: location,
                         scale: CGFloat(tileScale),
-                        name: store.folderNames[item.id] ?? "Папка"
+                        name: store.folderNames[item.id] ?? String(localized: "Folder")
                     )
                 } else if let app = draggedItem?.primaryApp {
                     DragIndicator(app: app, location: location, scale: CGFloat(tileScale))
@@ -379,7 +379,7 @@ struct ContentView: View {
             let cellWidth = gridCellWidth(columnCount: columnCount, availableWidth: availableWidth)
 
             if store.isFilterActive && store.filteredGridItems.isEmpty {
-                Text("Нет результатов")
+                Text("No results")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -419,7 +419,7 @@ struct ContentView: View {
     /// as selected) plus the "folders first" toggle.
     @ViewBuilder
     private var mainSortMenu: some View {
-        Picker("Сортировка", selection: Binding(
+        Picker("Sort", selection: Binding(
             get: { store.effectiveMainSortOption },
             set: { store.setMainSortOption($0) }
         )) {
@@ -429,7 +429,7 @@ struct ContentView: View {
         }
         .pickerStyle(.inline)
 
-        Toggle("Папки в начале", isOn: Binding(
+        Toggle("Folders first", isOn: Binding(
             get: { store.foldersFirst },
             set: { store.setFoldersFirst($0) }
         ))
@@ -506,10 +506,10 @@ struct ContentView: View {
                 Button {
                     store.dissolveFolder(folderId: item.id)
                 } label: {
-                    Label("Расформировать", systemImage: "square.on.square.dashed")
+                    Label("Dissolve", systemImage: "square.on.square.dashed")
                 }
 
-                Picker("Сортировка папки", selection: Binding(
+                Picker("Folder sort", selection: Binding(
                     get: { store.effectiveSortOption(for: item.id) },
                     set: { store.setFolderSortOption($0, folderId: item.id) }
                 )) {
@@ -522,7 +522,7 @@ struct ContentView: View {
                 Button {
                     revealInFinder(url)
                 } label: {
-                    Label("Показать в Finder", systemImage: "arrow.forward.square")
+                    Label("Show in Finder", systemImage: "arrow.forward.square")
                 }
             }
 
@@ -1083,7 +1083,7 @@ struct ContentView: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.secondary)
 
-            TextField("Поиск", text: $store.searchText)
+            TextField("Search", text: $store.searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .focused($searchFocused)
@@ -1132,7 +1132,7 @@ struct ContentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Настройки")
+        .accessibilityLabel("Settings")
     }
 
     private var mainPanel: some View {

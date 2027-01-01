@@ -5,10 +5,17 @@ import SwiftUI
 struct SettingsPanel: View {
     /// Vertical tabs grouping the settings.
     enum Tab: String, CaseIterable, Identifiable {
-        case view = "Вид"
-        case launch = "Запуск"
+        case view
+        case launch
 
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .view: return String(localized: "View")
+            case .launch: return String(localized: "Launch")
+            }
+        }
     }
 
     @State private var selectedTab: Tab = .view
@@ -39,8 +46,8 @@ struct SettingsPanel: View {
 
     private var headerTitle: String {
         switch selectedTab {
-        case .launch: return "Экран"
-        case .view: return "Оформление"
+        case .launch: return String(localized: "Launch")
+        case .view: return String(localized: "View")
         }
     }
 
@@ -56,7 +63,7 @@ struct SettingsPanel: View {
                         // with maxWidth:.infinity makes macOS treat the whole
                         // row as a text view and show the I-beam cursor.
                         HStack(spacing: 0) {
-                            Text(tab.rawValue)
+                            Text(tab.title)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(selectedTab == tab ? .primary : Color.secondary.opacity(0.8))
                             Spacer(minLength: 0)
@@ -94,7 +101,7 @@ struct SettingsPanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Закрыть")
+                    .accessibilityLabel("Close")
                 }
 
                 tabContent
@@ -128,7 +135,7 @@ struct SettingsPanel: View {
     private var tabContent: some View {
         switch selectedTab {
         case .launch:
-            screenSection
+            launchSection
         case .view:
             viewSection
         }
@@ -145,7 +152,7 @@ struct SettingsPanel: View {
 
     private var themeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Тема")
+            Text("Theme")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
 
@@ -179,8 +186,19 @@ struct SettingsPanel: View {
         }
     }
 
+    private var launchSection: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            screenSection
+        }
+        .padding(.top, 6)
+    }
+
     private var screenSection: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Text("Screen")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+
             ForEach(ScreenOption.allCases) { option in
                 Button {
                     screenOption = option.rawValue
@@ -204,7 +222,7 @@ struct SettingsPanel: View {
 
     private var sortSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Сортировка по умолчанию")
+            Text("Default sort")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
 
@@ -231,7 +249,7 @@ struct SettingsPanel: View {
 
     private var tileScaleSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Размер плиток")
+            Text("Tile size")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
 
@@ -241,7 +259,7 @@ struct SettingsPanel: View {
                 }
             }
             .tint(.white.opacity(0.6))
-            .help("Изменяет размер плиток приложений в сетке.")
+            .help("Changes the size of app tiles in the grid.")
 
             HStack(spacing: 0) {
                 ForEach([1.0, 2.0, 3.0, 4.0], id: \.self) { anchor in

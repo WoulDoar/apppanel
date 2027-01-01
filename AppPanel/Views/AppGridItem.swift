@@ -55,7 +55,7 @@ struct AppGridItem: View {
     @ViewBuilder
     private var itemContent: some View {
         if item.isFolder {
-            FolderCell(item: item, isSelected: isSelected, name: folderName ?? "Папка", scale: contentScale, sortOption: folderSortOption)
+            FolderCell(item: item, isSelected: isSelected, name: folderName ?? String(localized: "Folder"), scale: contentScale, sortOption: folderSortOption)
         } else if let app = item.primaryApp {
             AppCell(app: app, isSelected: isSelected, scale: contentScale)
         }

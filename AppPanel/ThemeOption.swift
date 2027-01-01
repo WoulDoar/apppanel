@@ -10,17 +10,17 @@ enum ThemeOption: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .auto: return "Авто"
-        case .light: return "Светлая"
-        case .dark: return "Темная"
+        case .auto: return String(localized: "Auto")
+        case .light: return String(localized: "Light")
+        case .dark: return String(localized: "Dark")
         }
     }
 
     var hint: String {
         switch self {
-        case .auto: return "Следовать системной теме — автоматически переключаться вместе с macOS."
-        case .light: return "Всегда использовать светлое оформление."
-        case .dark: return "Всегда использовать тёмное оформление."
+        case .auto: return String(localized: "Follow the system theme — switch automatically with macOS.")
+        case .light: return String(localized: "Always use the light appearance.")
+        case .dark: return String(localized: "Always use the dark appearance.")
         }
     }
 

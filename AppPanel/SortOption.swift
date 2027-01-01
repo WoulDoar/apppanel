@@ -12,17 +12,17 @@ enum SortOption: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .notSet: return "Не задано"
-        case .name: return "По имени"
-        case .dateAdded: return "По дате добавления"
+        case .notSet: return String(localized: "Not set")
+        case .name: return String(localized: "By name")
+        case .dateAdded: return String(localized: "By date added")
         }
     }
 
     var hint: String {
         switch self {
-        case .notSet: return "Ручной порядок: элементы остаются там, куда вы их поместили."
-        case .name: return "Сортировать элементы по имени."
-        case .dateAdded: return "Сортировать элементы по дате добавления на компьютер."
+        case .notSet: return String(localized: "Manual order: items stay where you put them.")
+        case .name: return String(localized: "Sort items by name.")
+        case .dateAdded: return String(localized: "Sort items by the date they were added to the computer.")
         }
     }
 }

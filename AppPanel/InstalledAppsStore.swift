@@ -547,8 +547,8 @@ final class InstalledAppsStore: ObservableObject {
     }
 
     var activeFolderName: String {
-        guard let id = activeFolderId else { return "Папка" }
-        return folderNames[id] ?? "Папка"
+        guard let id = activeFolderId else { return String(localized: "Folder") }
+        return folderNames[id] ?? String(localized: "Folder")
     }
 
     /// Stores custom names for folders

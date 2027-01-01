@@ -3,8 +3,8 @@ import SwiftUI
 struct FolderCell: View {
     let item: GridItem
     let isSelected: Bool
-    /// Displayed label for the folder; falls back to "Папка".
-    var name: String = "Папка"
+    /// Displayed label for the folder; falls back to "Folder".
+    var name: String = String(localized: "Folder")
     /// Tile-size multiplier: 1 = base, 4 = maximum.
     var scale: CGFloat = 1
     /// Automatic sort applied to the folder's apps; the 2x2 preview shows
