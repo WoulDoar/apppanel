@@ -19,12 +19,14 @@ struct SettingsPanel: View {
     @AppStorage("mainWindowScreen") private var screenOption: String = ScreenOption.current.rawValue
     /// App color theme (see `ThemeOption`).
     @AppStorage("appTheme") private var themeOption: String = ThemeOption.auto.rawValue
+    /// Default automatic sort for lists without their own setting.
+    @AppStorage("defaultSortOption") private var defaultSortOption: String = SortOption.notSet.rawValue
 
     private let tileScaleAnchorSnapThreshold = 0.15
     private let panelWidth: CGFloat = 420
     /// Fixed panel height sized to the "Вид" tab so switching tabs
     /// never resizes the window.
-    private let panelHeight: CGFloat = 340
+    private let panelHeight: CGFloat = 470
 
     var onClose: () -> Void = {}
 
@@ -133,9 +135,10 @@ struct SettingsPanel: View {
     }
 
     private var viewSection: some View {
-        VStack(alignment: .leading, spacing: 40) {
+        VStack(alignment: .leading, spacing: 28) {
             themeSection
             tileScaleSection
+            sortSection
         }
         .padding(.top, 6)
     }
@@ -189,6 +192,33 @@ struct SettingsPanel: View {
                         Text(option.title)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(screenOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(option.hint)
+            }
+        }
+    }
+
+    private var sortSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Сортировка по умолчанию")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            ForEach(SortOption.allCases) { option in
+                Button {
+                    defaultSortOption = option.rawValue
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: defaultSortOption == option.rawValue ? "largecircle.fill.circle" : "circle")
+                            .font(.system(size: 14))
+                            .foregroundStyle(defaultSortOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
+                        Text(option.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(defaultSortOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())

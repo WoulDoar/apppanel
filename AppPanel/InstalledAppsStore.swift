@@ -340,6 +340,151 @@ final class InstalledAppsStore: ObservableObject {
         saveFolderNames()
     }
 
+    // MARK: - Sorting
+
+    /// Automatic sort for the main list. `notSet` falls back to the default
+    /// configured in the settings panel.
+    @Published private(set) var mainSortOption: SortOption = .notSet {
+        didSet {
+            saveSortOptions()
+            updateFilteredGridItems()
+        }
+    }
+    /// Per-folder automatic sort overrides, keyed by folder id. Folders
+    /// without an entry fall back to the default from settings.
+    @Published private(set) var folderSortOptions: [UUID: SortOption] = [:] {
+        didSet { saveSortOptions() }
+    }
+    /// Main-list-only option: keep folders ahead of standalone apps.
+    @Published private(set) var foldersFirst = false {
+        didSet {
+            saveSortOptions()
+            updateFilteredGridItems()
+        }
+    }
+    /// Default sort applied to lists without their own setting.
+    @Published private(set) var defaultSortOption: SortOption = .notSet {
+        didSet {
+            saveSortOptions()
+            updateFilteredGridItems()
+        }
+    }
+
+    /// Sort actually applied to the main list: its own setting when set,
+    /// otherwise the settings-panel default.
+    var effectiveMainSortOption: SortOption {
+        mainSortOption == .notSet ? defaultSortOption : mainSortOption
+    }
+
+    /// Sort actually applied to a folder: its own setting when set,
+    /// otherwise the settings-panel default.
+    func effectiveSortOption(for folderId: UUID) -> SortOption {
+        let option = folderSortOptions[folderId] ?? .notSet
+        return option == .notSet ? defaultSortOption : option
+    }
+
+    func setMainSortOption(_ option: SortOption) {
+        mainSortOption = option
+    }
+
+    func setFolderSortOption(_ option: SortOption, folderId: UUID) {
+        folderSortOptions[folderId] = option
+    }
+
+    func setFoldersFirst(_ enabled: Bool) {
+        foldersFirst = enabled
+    }
+
+    func setDefaultSortOption(_ option: SortOption) {
+        defaultSortOption = option
+    }
+
+    private static let mainSortOptionKey = "mainListSortOption"
+    private static let folderSortOptionsKey = "folderSortOptions"
+    private static let foldersFirstKey = "mainListFoldersFirst"
+    private static let defaultSortOptionKey = "defaultSortOption"
+
+    /// True while `restoreSortOptions` assigns the stored values: the
+    /// properties' `didSet` would otherwise save the half-restored state
+    /// back to UserDefaults, wiping entries not restored yet.
+    private var isRestoringSortOptions = false
+
+    private func saveSortOptions() {
+        guard !isRestoringSortOptions else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(mainSortOption.rawValue, forKey: Self.mainSortOptionKey)
+        defaults.set(defaultSortOption.rawValue, forKey: Self.defaultSortOptionKey)
+        defaults.set(foldersFirst, forKey: Self.foldersFirstKey)
+        defaults.set(
+            folderSortOptions.reduce(into: [String: String]()) { $0[$1.key.uuidString] = $1.value.rawValue },
+            forKey: Self.folderSortOptionsKey
+        )
+    }
+
+    private func restoreSortOptions() {
+        isRestoringSortOptions = true
+        defer { isRestoringSortOptions = false }
+
+        let defaults = UserDefaults.standard
+        if let raw = defaults.string(forKey: Self.mainSortOptionKey), let option = SortOption(rawValue: raw) {
+            mainSortOption = option
+        }
+        if let raw = defaults.string(forKey: Self.defaultSortOptionKey), let option = SortOption(rawValue: raw) {
+            defaultSortOption = option
+        }
+        foldersFirst = defaults.bool(forKey: Self.foldersFirstKey)
+        if let stored = defaults.dictionary(forKey: Self.folderSortOptionsKey) as? [String: String] {
+            for (key, raw) in stored {
+                guard let id = UUID(uuidString: key), let option = SortOption(rawValue: raw) else { continue }
+                folderSortOptions[id] = option
+            }
+        }
+    }
+
+    /// Sorts main-grid items by the given option. Folders compare by their
+    /// display name; apps by their name. Date sorting uses the earliest
+    /// member's added date.
+    private func sortedGridItems(_ items: [GridItem], option: SortOption, foldersFirst: Bool) -> [GridItem] {
+        guard option != .notSet else { return items }
+
+        let result: [GridItem]
+        switch option {
+        case .name:
+            result = items.sorted { displayName(for: $0).localizedCaseInsensitiveCompare(displayName(for: $1)) == .orderedAscending }
+        case .dateAdded:
+            result = items.sorted { addedDate(for: $0) < addedDate(for: $1) }
+        case .notSet:
+            result = items
+        }
+
+        guard foldersFirst else { return result }
+        return result.sorted { !$0.isFolder && $1.isFolder }
+    }
+
+    private func displayName(for item: GridItem) -> String {
+        if item.isFolder {
+            return folderNames[item.id] ?? item.primaryApp?.name ?? ""
+        }
+        return item.primaryApp?.name ?? ""
+    }
+
+    private func addedDate(for item: GridItem) -> Date {
+        item.apps.map(\.addedDate).min() ?? Date.distantPast
+    }
+
+    /// Sorts a folder's apps by the given option.
+    private func sortedFolderApps(_ apps: [InstalledApp], option: SortOption) -> [InstalledApp] {
+        guard option != .notSet else { return apps }
+        switch option {
+        case .name:
+            return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .dateAdded:
+            return apps.sorted { $0.addedDate < $1.addedDate }
+        case .notSet:
+            return apps
+        }
+    }
+
     // MARK: - Filter
 
     /// Whether a filter is currently active (any non-blank search text).
@@ -351,11 +496,12 @@ final class InstalledAppsStore: ObservableObject {
         guard isFilterActive else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         var seen = Set<UUID>()
-        return gridItems.flatMap(\.apps).filter { app in
+        let matches = gridItems.flatMap(\.apps).filter { app in
             (app.name.localizedCaseInsensitiveContains(query)
                 || app.originalName.localizedCaseInsensitiveContains(query))
                 && seen.insert(app.id).inserted
         }
+        return sortedFolderApps(matches, option: effectiveMainSortOption)
     }
 
     private func updateFilteredGridItems() {
@@ -363,7 +509,7 @@ final class InstalledAppsStore: ObservableObject {
             filteredGridItems = flatFilteredApps.map { GridItem(id: $0.id, apps: [$0]) }
             return
         }
-        filteredGridItems = gridItems
+        filteredGridItems = sortedGridItems(gridItems, option: effectiveMainSortOption, foldersFirst: foldersFirst)
     }
 
     // MARK: - Temp folder creation (no physical folder, just flag)
@@ -393,7 +539,9 @@ final class InstalledAppsStore: ObservableObject {
     var currentFolderItems: [InstalledApp]? {
         guard let folderId = activeFolderId else { return nil }
         for item in gridItems {
-            if item.id == folderId { return item.apps }
+            if item.id == folderId {
+                return sortedFolderApps(item.apps, option: effectiveSortOption(for: folderId))
+            }
         }
         return nil
     }
@@ -762,6 +910,7 @@ final class InstalledAppsStore: ObservableObject {
 
     init(apps: [InstalledApp] = []) {
         self.gridItems = apps.map { GridItem(apps: [$0]) }
+        restoreSortOptions()
 
         // The catalog runs in the background and rebuilds the installed-apps
         // list on its own; refresh the grid whenever a new snapshot lands,
@@ -775,11 +924,32 @@ final class InstalledAppsStore: ObservableObject {
                 await self?.refreshFromCatalog()
             }
         }
+
+        // The settings panel writes the default sort option directly to
+        // UserDefaults; pick up its changes while the store is alive.
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let raw = UserDefaults.standard.string(forKey: Self.defaultSortOptionKey)
+                if let raw, let option = SortOption(rawValue: raw), option != self.defaultSortOption {
+                    self.defaultSortOption = option
+                }
+            }
+        }
     }
+
+    private var defaultsObserver: NSObjectProtocol?
 
     deinit {
         if let catalogObserver {
             NotificationCenter.default.removeObserver(catalogObserver)
+        }
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
         }
     }
 

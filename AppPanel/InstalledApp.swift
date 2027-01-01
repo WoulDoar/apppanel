@@ -7,6 +7,9 @@ struct InstalledApp: Identifiable, Equatable {
     let icon: NSImage
     let url: URL
     let bundleIdentifier: String
+    /// Date the app bundle was added to the system, used by the
+    /// "by date added" sort mode.
+    let addedDate: Date
 
     /// Apps compare by identity, not icon: the icon is derived from the
     /// bundle at the same URL, so equal bundle identifier, name and path

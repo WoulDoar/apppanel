@@ -39,6 +39,10 @@ struct FolderPanelView: View {
     var onDissolve: (() -> Void)? = nil
     /// Invoked when an app tile's context menu asks to reveal it in Finder.
     var onOpenInFinder: ((InstalledApp) -> Void)? = nil
+    /// Current automatic sort of this folder, shown in the title's context menu.
+    var sortOption: SortOption = .notSet
+    /// Invoked when the title's context menu picks a sort option.
+    var onSortOptionChanged: ((SortOption) -> Void)? = nil
     /// Whether the folder name is currently being edited in this panel.
     /// Reported to the parent so it can release the global navigation
     /// key handlers while the text field owns the keyboard.
@@ -118,6 +122,9 @@ struct FolderPanelView: View {
                     }
                 }
                 .contentShape(Rectangle())
+                .contextMenu {
+                    sortMenu
+                }
                 .onTapGesture {
                     if editingTitle {
                         commitTitleEdit()
@@ -221,17 +228,37 @@ struct FolderPanelView: View {
                         } label: {
                             Label("Расформировать", systemImage: "square.on.square.dashed")
                         }
+
+                        sortMenu
                     }
                     .onTapGesture(count: 2) {
                         startEditingTitle()
                     }
             } else {
                 folderTitleText
+                    .contextMenu {
+                        sortMenu
+                    }
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 12.6 * tileScaleWidth)
         .padding(.bottom, 0)
+    }
+
+    @ViewBuilder
+    private var sortMenu: some View {
+        if let onSortOptionChanged {
+            Picker("Сортировка", selection: Binding(
+                get: { sortOption },
+                set: { onSortOptionChanged($0) }
+            )) {
+                ForEach(SortOption.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+        }
     }
 
     private var folderTitleText: some View {

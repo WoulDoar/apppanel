@@ -230,12 +230,16 @@ actor InstalledAppsCatalog {
                 }
             }
 
+            let addedDate = (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey]))
+                .flatMap { $0.addedToDirectoryDate ?? $0.creationDate } ?? Date.distantPast
+
             result.append(InstalledApp(
                 name: name ?? url.deletingPathExtension().lastPathComponent,
                 originalName: baseName ?? url.deletingPathExtension().lastPathComponent,
                 icon: NSWorkspace.shared.icon(forFile: url.path),
                 url: url,
-                bundleIdentifier: bundleIdentifier
+                bundleIdentifier: bundleIdentifier,
+                addedDate: addedDate
             ))
         }
 

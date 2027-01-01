@@ -9,6 +9,8 @@ struct AppGridItem: View {
     let cellWidth: CGFloat
     /// Folder label shown on the tile; ignored for single-app cells.
     var folderName: String? = nil
+    /// Automatic sort of the folder, applied to its 2x2 icon preview.
+    var folderSortOption: SortOption = .notSet
     /// Scale applied to the cell content; the frame grows to fit it.
     var contentScale: CGFloat = 1.0
     let onSelect: () -> Void
@@ -53,7 +55,7 @@ struct AppGridItem: View {
     @ViewBuilder
     private var itemContent: some View {
         if item.isFolder {
-            FolderCell(item: item, isSelected: isSelected, name: folderName ?? "Папка", scale: contentScale)
+            FolderCell(item: item, isSelected: isSelected, name: folderName ?? "Папка", scale: contentScale, sortOption: folderSortOption)
         } else if let app = item.primaryApp {
             AppCell(app: app, isSelected: isSelected, scale: contentScale)
         }

@@ -147,6 +147,11 @@ struct ContentView: View {
                     onOpenInFinder: { app in
                         revealInFinder(app.url)
                     },
+                    sortOption: store.activeFolderId.map { store.effectiveSortOption(for: $0) } ?? .notSet,
+                    onSortOptionChanged: { option in
+                        guard let folderId = store.activeFolderId else { return }
+                        store.setFolderSortOption(option, folderId: folderId)
+                    },
                     isEditing: $titleEditing,
                     autoEditTitle: panelAutoEditTitle
                 )
@@ -396,6 +401,9 @@ struct ContentView: View {
         // plain clicks that never reach the outer panel gesture). Tiles claim
         // their own taps, so this only fires on empty cells' surroundings.
         .contentShape(Rectangle())
+        .contextMenu {
+            mainSortMenu
+        }
         .onTapGesture {
             guard dragOrigin == .none else { return }
             WindowAnimator.shared.closeCurrentWindow()
@@ -404,6 +412,27 @@ struct ContentView: View {
             lastGridWidth = width
             syncColumnsPerRow(for: width)
         }
+    }
+
+    /// Sort controls for the main list: the sort option as a radio picker
+    /// (checked against the effective option, so the settings default shows
+    /// as selected) plus the "folders first" toggle.
+    @ViewBuilder
+    private var mainSortMenu: some View {
+        Picker("Сортировка", selection: Binding(
+            get: { store.effectiveMainSortOption },
+            set: { store.setMainSortOption($0) }
+        )) {
+            ForEach(SortOption.allCases) { option in
+                Text(option.title).tag(option)
+            }
+        }
+        .pickerStyle(.inline)
+
+        Toggle("Папки в начале", isOn: Binding(
+            get: { store.foldersFirst },
+            set: { store.setFoldersFirst($0) }
+        ))
     }
 
     private func syncColumnsPerRow(for width: CGFloat) {
@@ -450,6 +479,7 @@ struct ContentView: View {
             isPlaceholder: store.draggedSourceIndex == index,
             cellWidth: cellWidth,
             folderName: store.folderNames[item.id],
+            folderSortOption: item.isFolder ? store.effectiveSortOption(for: item.id) : .notSet,
             contentScale: CGFloat(tileScale),
             onSelect: { store.select(at: index) },
             onActivate: {
@@ -478,6 +508,16 @@ struct ContentView: View {
                 } label: {
                     Label("Расформировать", systemImage: "square.on.square.dashed")
                 }
+
+                Picker("Сортировка папки", selection: Binding(
+                    get: { store.effectiveSortOption(for: item.id) },
+                    set: { store.setFolderSortOption($0, folderId: item.id) }
+                )) {
+                    ForEach(SortOption.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
             } else if let url = item.primaryApp?.url {
                 Button {
                     revealInFinder(url)
@@ -485,6 +525,8 @@ struct ContentView: View {
                     Label("Показать в Finder", systemImage: "arrow.forward.square")
                 }
             }
+
+            mainSortMenu
         }
     }
 

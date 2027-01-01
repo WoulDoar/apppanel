@@ -7,6 +7,9 @@ struct FolderCell: View {
     var name: String = "Папка"
     /// Tile-size multiplier: 1 = base, 4 = maximum.
     var scale: CGFloat = 1
+    /// Automatic sort applied to the folder's apps; the 2x2 preview shows
+    /// the first four apps in this order.
+    var sortOption: SortOption = .notSet
 
     /// The label truncates at the tile width minus its padding.
     private var isNameTruncated: Bool {
@@ -80,12 +83,22 @@ struct FolderCell: View {
         )
     }
 
-    /// Static 2x2 grid of the folder's first four apps, read row-major.
-    /// Apps missing a slot leave that cell empty instead of shifting the
-    /// remaining icons.
+    /// Static 2x2 grid of the folder's first four apps, read row-major and
+    /// ordered by the folder's sort option. Apps missing a slot leave that
+    /// cell empty instead of shifting the remaining icons.
     private func folderGrid(apps: [InstalledApp]) -> some View {
+        let ordered: [InstalledApp]
+        switch sortOption {
+        case .name:
+            ordered = apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .dateAdded:
+            ordered = apps.sorted { $0.addedDate < $1.addedDate }
+        case .notSet:
+            ordered = apps
+        }
+
         let cells: [InstalledApp?] = (0..<4).map { index in
-            apps.indices.contains(index) ? apps[index] : nil
+            ordered.indices.contains(index) ? ordered[index] : nil
         }
         return VStack(spacing: 2 * scale) {
             HStack(spacing: 4 * scale) {
