@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ImageIO
 
 /// Settings window styled after macOS System Settings: sidebar with search,
 /// account row and icon navigation; content pane with grouped card rows.
@@ -389,17 +390,49 @@ struct SettingsPanel: View {
     }
 
     private var launchTab: some View {
-        section(String(localized: "Screen")) {
-            ForEach(Array(ScreenOption.allCases.enumerated()), id: \.element.id) { index, option in
-                if index > 0 { cardDivider }
-                optionRow(
-                    selected: screenOption == option.rawValue,
-                    title: option.title,
-                    hint: option.hint
-                ) {
-                    screenOption = option.rawValue
+        VStack(spacing: 18) {
+            section(String(localized: "Screen")) {
+                ForEach(Array(ScreenOption.allCases.enumerated()), id: \.element.id) { index, option in
+                    if index > 0 { cardDivider }
+                    VStack(alignment: .leading, spacing: 4) {
+                        optionRow(
+                            selected: screenOption == option.rawValue,
+                            title: option.title,
+                            hint: option.hint
+                        ) {
+                            screenOption = option.rawValue
+                        }
+                        
+                        Text(option.hint)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
+                    }
                 }
             }
+            
+            screenPreview
+        }
+    }
+    
+    @ViewBuilder
+    private var screenPreview: some View {
+        if let gifName = screenGifName,
+           let url = Bundle.main.url(forResource: gifName, withExtension: "gif") {
+            AnimatedGifView(url: url)
+                .id(gifName)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+    }
+    
+    private var screenGifName: String? {
+        switch screenOption {
+        case ScreenOption.current.rawValue: return "hint_current"
+        case ScreenOption.main.rawValue: return "hint_main"
+        case ScreenOption.active.rawValue: return "hint_active"
+        default: return nil
         }
     }
 
@@ -504,6 +537,89 @@ struct SettingsPanel: View {
         }
         .buttonStyle(.plain)
         .help(hint)
+    }
+}
+
+struct AnimatedGifView: View {
+    let url: URL
+    @State private var currentFrame: NSImage?
+    @State private var frames: [NSImage] = []
+    @State private var frameDurations: [Double] = []
+    @State private var timer: Timer?
+    @State private var currentIndex = 0
+    
+    var body: some View {
+        Group {
+            if let image = currentFrame {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            } else {
+                ProgressView()
+                    .frame(height: 200)
+            }
+        }
+        .onAppear {
+            loadFrames()
+        }
+        .onDisappear {
+            timer?.invalidate()
+        }
+    }
+    
+    private func loadFrames() {
+        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return
+        }
+        
+        let imageCount = CGImageSourceGetCount(imageSource)
+        guard imageCount > 1 else {
+            if let image = NSImage(contentsOf: url) {
+                currentFrame = image
+            }
+            return
+        }
+        
+        var loadedFrames: [NSImage] = []
+        var durations: [Double] = []
+        
+        for i in 0..<imageCount {
+            guard let cgImage = CGImageSourceCreateImageAtIndex(imageSource, i, nil) else {
+                continue
+            }
+            let nsImage = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+            loadedFrames.append(nsImage)
+            
+            // Extract frame duration from GIF properties
+            var duration = 0.1 // default 100ms
+            if let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, i, nil) as? [CFString: Any],
+               let gifInfo = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+                if let unclampedDelay = gifInfo[kCGImagePropertyGIFUnclampedDelayTime] as? Double {
+                    duration = unclampedDelay
+                } else if let delay = gifInfo[kCGImagePropertyGIFDelayTime] as? Double {
+                    duration = delay
+                }
+            }
+            durations.append(duration)
+        }
+        
+        frames = loadedFrames
+        frameDurations = durations
+        currentFrame = loadedFrames.first
+        
+        scheduleNextFrame()
+    }
+    
+    private func scheduleNextFrame() {
+        guard !frames.isEmpty else { return }
+        
+        let delay = frameDurations[currentIndex]
+        timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
+            currentIndex = (currentIndex + 1) % frames.count
+            currentFrame = frames[currentIndex]
+            scheduleNextFrame()
+        }
     }
 }
 
