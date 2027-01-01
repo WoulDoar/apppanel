@@ -6,13 +6,9 @@ import SwiftUI
     // Read the saved size synchronously before the SwiftUI scene is created
     private let initialSize = WindowStateStorage.loadSize()
 
-    /// Selected color theme (settings panel, "Вид" tab); `.auto` follows macOS.
-    @AppStorage("appTheme") private var themeRawValue: String = ThemeOption.auto.rawValue
-
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(ThemeOption(rawValue: themeRawValue)?.colorScheme)
                 .onExitCommand { WindowAnimator.shared.closeCurrentWindow() }
                 // maxWidth and maxHeight must be .infinity for resizing to work
                 .frame(minWidth: 480, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity)

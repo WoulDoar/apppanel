@@ -1,7 +1,8 @@
 import SwiftUI
+import AppKit
 
-/// Settings card, rendered as an in-app overlay (modal) when the settings
-/// button is pressed. Settings are grouped into vertical tabs.
+/// Settings window styled after macOS System Settings: sidebar with search,
+/// account row and icon navigation; content pane with grouped card rows.
 struct SettingsPanel: View {
     /// Vertical tabs grouping the settings.
     enum Tab: String, CaseIterable, Identifiable {
@@ -16,9 +17,32 @@ struct SettingsPanel: View {
             case .launch: return String(localized: "Launch")
             }
         }
+
+        var icon: String {
+            switch self {
+            case .view: return "square.grid.2x2"
+            case .launch: return "power"
+            }
+        }
+
+        var iconGradient: LinearGradient {
+            switch self {
+            case .view:
+                LinearGradient(
+                    colors: [Color(red: 0.25, green: 0.62, blue: 1), Color(red: 0, green: 0.45, blue: 0.95)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            case .launch:
+                LinearGradient(
+                    colors: [Color(red: 0.3, green: 0.85, blue: 0.5), Color(red: 0, green: 0.62, blue: 0.35)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+        }
     }
 
     @State private var selectedTab: Tab = .view
+    @State private var searchText = ""
 
     /// Tile scale multiplier: 1 = base size (small), 4 = maximum (huge).
     @AppStorage("gridTileScale") private var tileScale: Double = 1
@@ -30,10 +54,9 @@ struct SettingsPanel: View {
     @AppStorage("defaultSortOption") private var defaultSortOption: String = SortOption.notSet.rawValue
 
     private let tileScaleAnchorSnapThreshold = 0.15
-    private let panelWidth: CGFloat = 420
-    /// Fixed panel height sized to the "Вид" tab so switching tabs
-    /// never resizes the window.
-    private let panelHeight: CGFloat = 470
+    private let panelWidth: CGFloat = 660
+    private let panelHeight: CGFloat = 500
+    private let sidebarWidth: CGFloat = 210
 
     var onClose: () -> Void = {}
 
@@ -44,222 +67,293 @@ struct SettingsPanel: View {
         return value
     }
 
-    private var headerTitle: String {
-        switch selectedTab {
-        case .launch: return String(localized: "Launch")
-        case .view: return String(localized: "View")
+    private var visibleTabs: [Tab] {
+        Tab.allCases.filter { searchText.isEmpty || $0.title.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    private struct SearchableOption {
+        let tab: Tab
+        let section: String
+        let title: String
+        let hint: String
+        let isSelected: Bool
+        let action: () -> Void
+    }
+
+    private var allOptions: [SearchableOption] {
+        var items: [SearchableOption] = []
+        let themeTitle = String(localized: "Theme")
+        for option in ThemeOption.allCases {
+            items.append(
+                SearchableOption(
+                    tab: .view, section: themeTitle, title: option.title, hint: option.hint,
+                    isSelected: themeOption == option.rawValue
+                ) {
+                    themeOption = option.rawValue
+                }
+            )
         }
+        let tileTitle = String(localized: "Tile size")
+        items.append(
+            SearchableOption(
+                tab: .view, section: tileTitle, title: tileTitle,
+                hint: String(localized: "Changes the size of app tiles in the grid."),
+                isSelected: false
+            ) {}
+        )
+        let sortTitle = String(localized: "Default sort")
+        for option in SortOption.allCases {
+            items.append(
+                SearchableOption(
+                    tab: .view, section: sortTitle, title: option.title, hint: option.hint,
+                    isSelected: defaultSortOption == option.rawValue
+                ) {
+                    defaultSortOption = option.rawValue
+                }
+            )
+        }
+        let screenTitle = String(localized: "Screen")
+        for option in ScreenOption.allCases {
+            items.append(
+                SearchableOption(
+                    tab: .launch, section: screenTitle, title: option.title, hint: option.hint,
+                    isSelected: screenOption == option.rawValue
+                ) {
+                    screenOption = option.rawValue
+                }
+            )
+        }
+        return items
+    }
+
+    private var searchGroups: [(section: String, items: [SearchableOption])] {
+        let query = searchText.lowercased()
+        var order: [String] = []
+        var map: [String: [SearchableOption]] = [:]
+        for item in allOptions
+        where item.title.lowercased().contains(query) || item.section.lowercased().contains(query) {
+            if map[item.section] == nil { order.append(item.section) }
+            map[item.section, default: []].append(item)
+        }
+        return order.map { ($0, map[$0]!) }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            // Vertical tab bar
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Tab.allCases) { tab in
-                    Button {
-                        selectedTab = tab
-                    } label: {
-                        // The label text stays content-sized: a Text stretched
-                        // with maxWidth:.infinity makes macOS treat the whole
-                        // row as a text view and show the I-beam cursor.
-                        HStack(spacing: 0) {
-                            Text(tab.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(selectedTab == tab ? .primary : Color.secondary.opacity(0.8))
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selectedTab == tab ? Color.white.opacity(0.12) : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                sidebar
+                content
             }
+            .frame(
+                width: min(panelWidth, geo.size.width - 24),
+                height: min(panelHeight, geo.size.height - 24),
+                alignment: .topLeading
+            )
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.regularMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    // MARK: - Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField(String(localized: "Search"), text: $searchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(0.07))
+            )
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+
+            HStack(spacing: 9) {
+                Image(nsImage: NSApplication.shared.applicationIconImage)
+                    .resizable()
+                    .frame(width: 34, height: 34)
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("AppPanel")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(String(localized: "Settings"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
             .padding(.top, 14)
-            .padding(.leading, 10)
-            .padding(.trailing, 6)
-            .frame(width: 100, alignment: .leading)
+            .padding(.bottom, 12)
 
-            // Content of the selected tab
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 6) {
-                    Text(headerTitle)
-                        .font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    Button {
-                        onClose()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(6)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close")
+            VStack(spacing: 2) {
+                ForEach(visibleTabs) { tab in
+                    navRow(tab)
                 }
-
-                tabContent
+                if visibleTabs.isEmpty {
+                    Text(String(localized: "No results"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+
+            Spacer(minLength: 0)
         }
-        .frame(width: panelWidth, height: panelHeight, alignment: .topLeading)
-        // Separator drawn as an overlay so it follows the panel's content
-        // height instead of stretching the panel to the proposed height.
-        .overlay(alignment: .topLeading) {
+        .frame(width: sidebarWidth, alignment: .leading)
+        .background(Color.primary.opacity(0.04))
+        .overlay(alignment: .trailing) {
             Rectangle()
-                .fill(Color.white.opacity(0.14))
+                .fill(Color.primary.opacity(0.1))
                 .frame(width: 1)
-                .padding(.leading, 99)
-                .padding(.vertical, 12)
         }
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18)
-                        .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+    }
+
+    private func navRow(_ tab: Tab) -> some View {
+        let selected = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(tab.iconGradient)
+                    .frame(width: 24, height: 24)
+                    .overlay {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white)
+                    }
+                Text(tab.title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .white : .primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(selected ? Color.accentColor : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Content
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left")
+                    Image(systemName: "chevron.right")
                 }
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-        )
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary.opacity(0.6))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+
+                Text(searchText.isEmpty ? selectedTab.title : String(localized: "Search"))
+                    .font(.system(size: 15, weight: .semibold))
+
+                Spacer()
+
+                Button {
+                    onClose()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Close"))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if searchText.isEmpty {
+                        tabContent
+                    } else {
+                        searchResultsSection
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
     private var tabContent: some View {
         switch selectedTab {
         case .launch:
-            launchSection
+            launchTab
         case .view:
-            viewSection
+            viewTab
         }
     }
 
-    private var viewSection: some View {
-        VStack(alignment: .leading, spacing: 28) {
+    private var viewTab: some View {
+        VStack(alignment: .leading, spacing: 18) {
             themeSection
             tileScaleSection
             sortSection
         }
-        .padding(.top, 6)
     }
 
     private var themeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Theme")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 14) {
-                Spacer()
-                ForEach(ThemeOption.allCases) { option in
-                    Button {
-                        themeOption = option.rawValue
-                    } label: {
-                        VStack(spacing: 7) {
-                            ThemeIcon(option: option)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: ThemeIcon.cornerRadius, style: .continuous)
-                                        .strokeBorder(
-                                            themeOption == option.rawValue ? Color.white.opacity(0.7) : Color.clear,
-                                            lineWidth: 2
-                                        )
-                                        .padding(-4)
-                                )
-                            Text(option.title)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(themeOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(option.hint)
+        section(String(localized: "Theme")) {
+            ForEach(Array(ThemeOption.allCases.enumerated()), id: \.element.id) { index, option in
+                if index > 0 { cardDivider }
+                optionRow(
+                    selected: themeOption == option.rawValue,
+                    title: option.title,
+                    hint: option.hint,
+                    icon: AnyView(ThemeIcon(option: option, size: 22))
+                ) {
+                    themeOption = option.rawValue
                 }
-                Spacer()
-            }
-        }
-    }
-
-    private var launchSection: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            screenSection
-        }
-        .padding(.top, 6)
-    }
-
-    private var screenSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Screen")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            ForEach(ScreenOption.allCases) { option in
-                Button {
-                    screenOption = option.rawValue
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: screenOption == option.rawValue ? "largecircle.fill.circle" : "circle")
-                            .font(.system(size: 14))
-                            .foregroundStyle(screenOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
-                        Text(option.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(screenOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(option.hint)
-            }
-        }
-    }
-
-    private var sortSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Default sort")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            ForEach(SortOption.allCases) { option in
-                Button {
-                    defaultSortOption = option.rawValue
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: defaultSortOption == option.rawValue ? "largecircle.fill.circle" : "circle")
-                            .font(.system(size: 14))
-                            .foregroundStyle(defaultSortOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
-                        Text(option.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(defaultSortOption == option.rawValue ? .primary : Color.secondary.opacity(0.8))
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(option.hint)
             }
         }
     }
 
     private var tileScaleSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Tile size")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-
+        section(String(localized: "Tile size")) {
             Slider(value: $tileScale, in: 1...4) { editing in
                 if !editing {
                     tileScale = magnetizedScale(tileScale)
                 }
             }
-            .tint(.white.opacity(0.6))
-            .help("Changes the size of app tiles in the grid.")
+            .tint(Color.accentColor)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+            .help(String(localized: "Changes the size of app tiles in the grid."))
+
+            cardDivider
 
             HStack(spacing: 0) {
                 ForEach([1.0, 2.0, 3.0, 4.0], id: \.self) { anchor in
@@ -275,8 +369,141 @@ struct SettingsPanel: View {
                     .help("×\(Int(anchor))")
                 }
             }
-            .padding(.top, 2)
+            .padding(.vertical, 8)
         }
+    }
+
+    private var sortSection: some View {
+        section(String(localized: "Default sort")) {
+            ForEach(Array(SortOption.allCases.enumerated()), id: \.element.id) { index, option in
+                if index > 0 { cardDivider }
+                optionRow(
+                    selected: defaultSortOption == option.rawValue,
+                    title: option.title,
+                    hint: option.hint
+                ) {
+                    defaultSortOption = option.rawValue
+                }
+            }
+        }
+    }
+
+    private var launchTab: some View {
+        section(String(localized: "Screen")) {
+            ForEach(Array(ScreenOption.allCases.enumerated()), id: \.element.id) { index, option in
+                if index > 0 { cardDivider }
+                optionRow(
+                    selected: screenOption == option.rawValue,
+                    title: option.title,
+                    hint: option.hint
+                ) {
+                    screenOption = option.rawValue
+                }
+            }
+        }
+    }
+
+    // MARK: - Search
+
+    private var searchResultsSection: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if searchGroups.isEmpty {
+                Text(String(localized: "No results"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            } else {
+                ForEach(searchGroups, id: \.section) { group in
+                    section(group.section) {
+                        ForEach(Array(group.items.enumerated()), id: \.offset) { index, item in
+                            if index > 0 { cardDivider }
+                            searchRow(item)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func searchRow(_ item: SearchableOption) -> some View {
+        Button {
+            selectedTab = item.tab
+            item.action()
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .opacity(item.isSelected ? 1 : 0)
+                    .frame(width: 12)
+
+                Text(item.title)
+                    .font(.system(size: 12, weight: .medium))
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(item.hint)
+    }
+
+    // MARK: - Building blocks
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 0) {
+                content()
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+            )
+        }
+    }
+
+    private var cardDivider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+            .padding(.leading, 12)
+    }
+
+    private func optionRow(
+        selected: Bool,
+        title: String,
+        hint: String,
+        icon: AnyView? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .opacity(selected ? 1 : 0)
+                    .frame(width: 12)
+
+                if let icon {
+                    icon
+                }
+
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(selected ? .primary : .secondary)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(hint)
     }
 }
 

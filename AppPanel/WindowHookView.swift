@@ -27,7 +27,19 @@ final class WindowHookView: NSView {
         // Patch the window's runtime class so it can become key and main.
         enableKeyboardFocus(for: window)
 
+        // The app theme is applied at the NSWindow level: SwiftUI's
+        // preferredColorScheme cannot be cleared once set, so "auto" would
+        // never return to the system appearance.
         let center = NotificationCenter.default
+
+        applyTheme()
+        let themeObs = center.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.applyTheme()
+        }
 
         // 1. Listen for EVERY time the window gets focus (both on first launch
         //    and on reopening from the Dock)
@@ -75,7 +87,19 @@ final class WindowHookView: NSView {
             }
         }
 
-        observers = [keyObs, resizeObs, moveObs]
+        observers = [keyObs, resizeObs, moveObs, themeObs]
+    }
+
+    private func applyTheme() {
+        switch UserDefaults.standard.string(forKey: "appTheme") {
+        case ThemeOption.light.rawValue:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case ThemeOption.dark.rawValue:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        default:
+            NSApp.appearance = nil
+        }
+        window?.appearance = nil
     }
 
     private func enableKeyboardFocus(for window: NSWindow) {
